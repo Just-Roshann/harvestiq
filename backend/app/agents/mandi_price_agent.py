@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Crop, Mandi
-from app.providers.datagovin_provider import DataGovInMandiProvider
-from app.providers.demo_provider import DemoMandiPriceProvider
+from app.providers.registry import ProviderRegistry
+from app.services.validation import validate_market_records
 
 
 def run_mandi_price_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]:
@@ -21,40 +21,53 @@ def run_mandi_price_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]:
     local_code = req["local_mandi_code"].lower()
     dest_code = (req.get("destination_mandi_code") or "").lower() or None
 
-    settings = get_settings()
-    tools_used = ["CommodityPriceDB", "DemoMandiPriceProvider"]
+    active_mode = ProviderRegistry.resolve_mode(state.get("data_mode"))
+    lineage = ProviderRegistry.describe_lineage(active_mode)
+    provider = ProviderRegistry.get_current_price_provider(active_mode)
+    tools_used = ["ProviderRegistry", "MarketRecordValidator", lineage["source_id"]]
     warnings = []
 
-    if settings.data_mode == "live" and settings.datagovin_configured:
-        provider = DataGovInMandiProvider()
-        tools_used.append("DataGovInAgmarknetAPI")
-    else:
-        provider = DemoMandiPriceProvider()
-        warnings.append("Market prices use HARVESTIQ Simulated Reference Dataset (DEMO). Connect DATA_GOV_IN_API_KEY for live Agmarknet prices.")
+    if active_mode == "demo":
+        warnings.append(
+            "Market prices use HARVESTIQ Simulated Reference Dataset (DEMO). Configure DATA_GOV_IN_API_KEY or CEDA_API_KEY and set DATA_MODE=live for official daily mandi reports."
+        )
 
     crop = db.query(Crop).filter(Crop.code == crop_code).first()
     if not crop:
         raise ValueError(f"Unknown crop code: {crop_code}")
 
-    prices = provider.get_latest_prices(db, crop_code=crop_code)
+    raw_prices = provider.get_latest_prices(db, crop_code=crop_code)
+    prices, val_issues, val_summary = validate_market_records(raw_prices)
+    warnings.extend(val_issues)
     if not prices:
         return {
-            "mandi_intelligence": {"status": "missing", "error": "No price records found."},
-            "warnings": ["No commodity price records available for selected crop."],
+            "mandi_intelligence": {
+                "status": "missing",
+                "error": "No validated market price records found for active DATA_MODE.",
+                "data_mode": active_mode,
+                "source": lineage["source_name"],
+                "source_id": lineage["source_id"],
+                "source_url": lineage["source_url"],
+                "validation_summary": val_summary,
+            },
+            "warnings": [
+                f"No validated {active_mode.upper()} market price records available for {crop.name} "
+                f"(refused to silently mix { 'DEMO' if active_mode == 'live' else 'LIVE' } data)."
+            ],
             "agent_logs": [
                 {
                     "agent_id": "agent_01_mandi_price",
                     "agent_name": "Mandi Price Intelligence Agent",
                     "step_order": 1,
                     "status": "warning",
-                    "task_description": "Retrieve latest mandi prices, spreads, freshness, and best alternative market.",
-                    "summary": f"No price records found for {crop.name}.",
+                    "task_description": "Retrieve latest mandi prices via central ProviderRegistry and validate integrity.",
+                    "summary": f"No validated {active_mode.upper()} price records found for {crop.name}.",
                     "started_at": started.isoformat(),
                     "completed_at": datetime.now(timezone.utc).isoformat(),
                     "duration_ms": int((time.perf_counter() - t0) * 1000),
                     "tools_used_json": tools_used,
-                    "output_json": {"error": "No price records"},
-                    "warnings_json": ["Missing price records"],
+                    "output_json": {"error": "No price records", "data_mode": active_mode, "validation_summary": val_summary},
+                    "warnings_json": warnings,
                 }
             ],
         }
@@ -95,7 +108,13 @@ def run_mandi_price_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]:
         "msp_inr_per_quintal": crop.msp_inr_per_quintal,
         "data_mode": local_rec["data_mode"],
         "source": local_rec["source"],
+        "source_id": lineage["source_id"],
+        "source_url": local_rec.get("source_url") or lineage["source_url"],
         "freshness": freshness,
+        "report_label": "LATEST AVAILABLE MARKET REPORT" if active_mode == "live" else "SIMULATED DEMO REFERENCE",
+        "market_date": local_rec["market_date"].isoformat(),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "validation_summary": val_summary,
         "markets_analysed_count": len(prices),
         "local_market": {
             "mandi_code": local_rec["mandi_code"],

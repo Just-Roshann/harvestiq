@@ -118,11 +118,23 @@ class ForecastResponse(BaseModel):
     upper_bound: float
     expected_change_pct: float
     model_name: str
+    model_version: Optional[str] = "2.0.0"
     baseline_model_name: str
     mae: Optional[float] = None
     rmse: Optional[float] = None
     mape: Optional[float] = None
+    wape: Optional[float] = None
     baseline_mae: Optional[float] = None
+    seasonal_naive_mae: Optional[float] = None
+    training_observations: Optional[int] = None
+    observation_count: Optional[int] = None
+    validation_period: Optional[str] = None
+    history_start_date: Optional[str] = None
+    history_end_date: Optional[str] = None
+    last_observation_date: Optional[str] = None
+    source_id: Optional[str] = None
+    source_url: Optional[str] = None
+    quality_checks: Optional[Dict[str, Any]] = None
     beats_baseline: bool = False
     data_sufficiency: str
     confidence_note: str
@@ -280,6 +292,9 @@ class AnalysisDetailOut(BaseModel):
     recommended_net_return_inr: Optional[float]
     evidence_quality: Optional[str]
     farmer_confirmed: bool
+    confirmed_at: Optional[datetime] = None
+    confirmed_by: Optional[str] = None
+    is_owner: bool = False
     request_payload: Dict[str, Any]
     recommendation_payload: Optional[Dict[str, Any]]
     warnings_json: List[str]

@@ -11,14 +11,37 @@ export default function SettingsPage() {
   const [sources, setSources] = useState<DataSourceStatus[]>([]);
   const [unit, setUnit] = useState("quintal");
   const [reloading, setReloading] = useState(false);
+  const [dataStatus, setDataStatus] = useState<Record<string, any> | null>(null);
+  const [ragQuery, setRagQuery] = useState("wheat moisture humidity safe storage");
+  const [ragResults, setRagResults] = useState<any[]>([]);
+  const [ragMsg, setRagMsg] = useState("");
+  const [ragDocs, setRagDocs] = useState<any[]>([]);
 
   const load = async () => {
     try {
-      const [src, prefs] = await Promise.all([api.dataSources(), api.getSettings()]);
+      const [src, prefs, ds, docs] = await Promise.all([
+        api.dataSources(),
+        api.getSettings(),
+        api.dataStatus(),
+        api.knowledgeDocs(),
+      ]);
       setSources(src);
+      setDataStatus(ds);
+      setRagDocs(docs?.documents || []);
       if (prefs?.default_unit) setUnit(prefs.default_unit);
     } catch {
       // ignore
+    }
+  };
+
+  const runRagSearch = async () => {
+    if (!ragQuery.trim()) return;
+    try {
+      const res = await api.knowledgeSearch(ragQuery.trim());
+      setRagResults(res.results || []);
+      setRagMsg(res.message || "");
+    } catch (err: any) {
+      toast(err.message, "error");
     }
   };
 
@@ -42,8 +65,12 @@ export default function SettingsPage() {
 
   const handleSaveUnit = async (u: string) => {
     setUnit(u);
-    await api.updateSettings({ default_unit: u }).catch(() => {});
-    toast(`Default unit set to ${u}.`, "success");
+    try {
+      await api.updateSettings({ default_unit: u });
+      toast(`Default unit set to ${u}.`, "success");
+    } catch {
+      toast(`Unit preference applied locally for this session (global server settings require admin token).`, "info");
+    }
   };
 
   return (
@@ -142,6 +169,55 @@ export default function SettingsPage() {
             </ol>
           </div>
         )}
+      </div>
+
+      {/* Database, Security & RAG Diagnostics */}
+      <div className="grid md:grid-cols-2 gap-5">
+        <div className="rounded-[24px] glass-v-dashboard p-6 space-y-2.5 text-xs">
+          <div className="type-eyebrow text-sage-olive">Database &amp; Security Posture</div>
+          <div className="flex justify-between py-1.5 border-b border-forest/10 font-mono">
+            <span className="text-forest/60">Database Engine</span>
+            <span className="font-bold text-forest uppercase">{dataStatus?.database?.engine || "—"}</span>
+          </div>
+          <div className="flex justify-between py-1.5 border-b border-forest/10 font-mono">
+            <span className="text-forest/60">Persistent Across Lambdas</span>
+            <span className="font-bold text-forest">{dataStatus?.database?.persistent ? "YES" : "NO (Configure PostgreSQL DATABASE_URL)"}</span>
+          </div>
+          <div className="flex justify-between py-1.5 border-b border-forest/10 font-mono">
+            <span className="text-forest/60">Report Label</span>
+            <span className="font-bold text-forest">{dataStatus?.report_label || "—"}</span>
+          </div>
+          <div className="flex justify-between py-1.5 font-mono">
+            <span className="text-forest/60">Admin Write Auth</span>
+            <span className="font-bold text-forest">{dataStatus?.providers?.admin_key_configured ? "X-Admin-Token ACTIVE" : "LOCKED (no key set)"}</span>
+          </div>
+        </div>
+
+        <div className="rounded-[24px] glass-v-dashboard p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="type-eyebrow text-sage-olive">Domain RAG Index ({ragDocs.length} Official Sources)</div>
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={ragQuery}
+              onChange={(e) => setRagQuery(e.target.value)}
+              placeholder="Search FAO/ICAR/WDRA storage guidance…"
+              className="flex-1 px-3 py-2 rounded-xl bg-white/80 border border-forest/10 text-xs outline-none focus:border-forest"
+            />
+            <button onClick={runRagSearch} className="px-4 py-2 rounded-xl bg-forest text-gold text-xs font-bold hover:bg-forest-soft">
+              Search
+            </button>
+          </div>
+          {ragMsg && <div className="text-[11px] font-mono text-forest/65">{ragMsg}</div>}
+          <div className="space-y-2 max-h-40 overflow-y-auto">
+            {ragResults.map((r, i) => (
+              <div key={i} className="rounded-xl bg-white/70 border border-forest/10 p-3 text-xs space-y-1">
+                <div className="font-bold text-forest">{r.issuing_org} · <span className="font-mono font-normal text-sage-dark">{r.page_ref}</span></div>
+                <p className="text-forest/75 line-clamp-2">{r.passage}</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Data Providers Table */}

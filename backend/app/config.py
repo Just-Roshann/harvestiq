@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     data_gov_in_api_key: str = ""
     data_gov_in_resource_id: str = "9ef84268-d588-465a-a308-a864a43d0070"
 
+    # CEDA Agri Market Data API (Ashoka University — non-commercial attribution required)
+    ceda_api_key: str = ""
+
+    # Security & Sessions (Backend only - NEVER expose to frontend)
+    session_secret: str = ""
+    admin_api_key: str = ""
+
     # OpenStreetMap OSRM Routing
     osrm_base_url: str = "https://router.project-osrm.org"
 
@@ -55,7 +62,7 @@ class Settings(BaseSettings):
     open_meteo_enabled: bool = True
 
     # CORS
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,https://harvestiq-nine.vercel.app"
 
     # Security / rate limiting
     max_requests_per_minute: int = 120
@@ -66,7 +73,7 @@ class Settings(BaseSettings):
 
     @property
     def clean_data_mode(self) -> str:
-        return (self.data_mode or "demo").strip()
+        return (self.data_mode or "demo").strip().lower()
 
     @property
     def clean_gemini_model(self) -> str:
@@ -79,6 +86,26 @@ class Settings(BaseSettings):
     @property
     def datagovin_configured(self) -> bool:
         return bool(self.data_gov_in_api_key and len(self.data_gov_in_api_key.strip()) >= 8)
+
+    @property
+    def ceda_configured(self) -> bool:
+        return bool(self.ceda_api_key and len(self.ceda_api_key.strip()) >= 8)
+
+    @property
+    def admin_configured(self) -> bool:
+        return bool(self.admin_api_key and len(self.admin_api_key.strip()) >= 12)
+
+    @property
+    def is_postgres(self) -> bool:
+        url = (self.database_url or "").strip().lower()
+        return url.startswith("postgres://") or url.startswith("postgresql://") or url.startswith("postgresql+")
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = (self.database_url or DEFAULT_SQLITE_URL).strip()
+        if url.startswith("postgres://"):
+            return url.replace("postgres://", "postgresql+psycopg2://", 1)
+        return url
 
 
 @lru_cache

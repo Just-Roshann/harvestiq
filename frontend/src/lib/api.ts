@@ -34,6 +34,7 @@ async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${getApiBase()}${path}`;
   const res = await fetch(url, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers || {}),
@@ -56,6 +57,13 @@ async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => fetchJSON<Record<string, any>>("/api/health"),
   aiStatus: () => fetchJSON<AIStatus>("/api/ai/status"),
+  dataStatus: () => fetchJSON<Record<string, any>>("/api/data/status"),
+  knowledgeDocs: () => fetchJSON<{ documents: any[] }>("/api/knowledge/documents"),
+  knowledgeSearch: (q: string, crop?: string) =>
+    fetchJSON<{ query: string; results: any[]; message: string; index_size: number }>(
+      `/api/knowledge/search?q=${encodeURIComponent(q)}${crop ? `&crop=${encodeURIComponent(crop)}` : ""}`
+    ),
+  ensureSession: () => fetchJSON<{ authenticated: boolean; session_id: string }>("/api/auth/session"),
   reloadAI: () => fetchJSON<AIStatus>("/api/ai/reload", { method: "POST" }),
   dataSources: () => fetchJSON<DataSourceStatus[]>("/api/data-sources/status"),
   commodities: () => fetchJSON<Crop[]>("/api/commodities"),
@@ -132,6 +140,7 @@ export async function streamAnalysis(
 ): Promise<void> {
   const res = await fetch(`${getApiBase()}/api/analysis/stream`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
