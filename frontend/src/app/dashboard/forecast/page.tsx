@@ -153,20 +153,28 @@ export default function PriceForecastingPage() {
               <div className="text-xs font-mono uppercase text-sage-olive font-semibold mb-3">Evaluation Diagnostics</div>
               <div className="space-y-2 font-mono text-xs">
                 <div className="flex justify-between py-1.5 border-b border-ivory-line">
-                  <span className="text-forest/60">Model MAE</span>
-                  <span className="font-bold text-forest">{formatINR(data.mae)}/qtl</span>
+                  <span className="text-forest/60">Model MAE / WAPE</span>
+                  <span className="font-bold text-forest">{formatINR(data.mae)}/qtl · {data.wape ?? "—"}%</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-ivory-line">
-                  <span className="text-forest/60">Naive Baseline MAE</span>
-                  <span className="font-bold text-forest">{formatINR(data.baseline_mae)}/qtl</span>
+                  <span className="text-forest/60">Naive / Seasonal Naive</span>
+                  <span className="font-bold text-forest">{formatINR(data.baseline_mae)} / {formatINR(data.seasonal_naive_mae)}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-ivory-line">
                   <span className="text-forest/60">RMSE</span>
                   <span className="font-bold text-forest">{formatINR(data.rmse)}/qtl</span>
                 </div>
+                <div className="flex justify-between py-1.5 border-b border-ivory-line">
+                  <span className="text-forest/60">History Range (n={data.observation_count ?? "—"})</span>
+                  <span className="font-bold text-forest">{data.history_start_date || "—"} → {data.history_end_date || "—"}</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-ivory-line">
+                  <span className="text-forest/60">Validation Period</span>
+                  <span className="font-bold text-forest truncate max-w-[210px]">{data.validation_period || "—"}</span>
+                </div>
                 <div className="flex justify-between py-1.5">
-                  <span className="text-forest/60">Seasonality Detected</span>
-                  <span className="font-bold text-forest">{data.seasonality_detected ? "Yes (Fourier harmonics)" : "Weak"}</span>
+                  <span className="text-forest/60">Source Lineage</span>
+                  <span className="font-bold text-sage-olive">{data.source_id || data.data_mode} (v{data.model_version || "2.0.0"})</span>
                 </div>
               </div>
             </div>

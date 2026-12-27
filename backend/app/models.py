@@ -213,6 +213,10 @@ class SellingAnalysis(Base):
     recommended_net_return_inr: Mapped[float | None] = mapped_column(Float, nullable=True)
     evidence_quality: Mapped[str | None] = mapped_column(String(30), nullable=True)
     farmer_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    owner_session_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    confirmation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     request_payload: Mapped[dict] = mapped_column(JSON, default=dict)
     recommendation_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     warnings_json: Mapped[list] = mapped_column(JSON, default=list)
@@ -290,3 +294,48 @@ class ApplicationSetting(Base):
     key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
     value_json: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    actor: Mapped[str] = mapped_column(String(120), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    outcome: Mapped[str] = mapped_column(String(30), nullable=False)
+    ip_address: Mapped[str] = mapped_column(String(64), default="local")
+    details_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class KnowledgeDocument(Base):
+    __tablename__ = "knowledge_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    doc_key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    issuing_org: Mapped[str] = mapped_column(String(160), nullable=False)
+    publication_date: Mapped[str] = mapped_column(String(40), default="")
+    source_url: Mapped[str] = mapped_column(String(500), default="")
+    crop_tags: Mapped[str] = mapped_column(String(200), default="all")
+    license_note: Mapped[str] = mapped_column(String(240), default="Public educational/technical guidance summary")
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    chunks: Mapped[list[KnowledgeChunk]] = relationship(
+        "KnowledgeChunk", back_populates="document", cascade="all, delete-orphan"
+    )
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_ref: Mapped[str] = mapped_column(String(80), default="Section 1")
+    crop_code: Mapped[str] = mapped_column(String(40), default="general", index=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    document: Mapped[KnowledgeDocument] = relationship("KnowledgeDocument", back_populates="chunks")

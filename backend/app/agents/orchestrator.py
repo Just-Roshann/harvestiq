@@ -156,6 +156,7 @@ def _persist_analysis(
     analysis_uid: str,
     req: Dict[str, Any],
     final_state: Dict[str, Any],
+    owner_session_id: Optional[str] = None,
 ) -> SellingAnalysis:
     settings = get_settings()
     mandi = final_state.get("mandi_intelligence") or {}
@@ -165,6 +166,15 @@ def _persist_analysis(
 
     crop = db.query(Crop).filter(Crop.code == req["crop_code"].lower()).first()
     dedup_warnings = list(dict.fromkeys(final_state.get("warnings") or []))
+
+    from app.services.validation import validate_recommendation_readiness
+    ready, readiness_status, readiness_notes = validate_recommendation_readiness(
+        mandi=mandi,
+        forecast=final_state.get("forecast_output") or {},
+        profit=profit,
+        consistency_ok=bool(final_state.get("consistency_ok", False)),
+    )
+    dedup_warnings.extend([n for n in readiness_notes if n not in dedup_warnings])
 
     record = SellingAnalysis(
         analysis_uid=analysis_uid,
@@ -177,21 +187,34 @@ def _persist_analysis(
         or req.get("destination_mandi_code"),
         storage_days=int(req.get("storage_days", 30)),
         storage_type=req.get("storage_type", "warehouse"),
-        data_mode=mandi.get("data_mode") or settings.data_mode,
+        data_mode=mandi.get("data_mode") or settings.clean_data_mode,
         ai_provider=final_state.get("ai_provider_used") or "deterministic_demo",
-        status="completed" if final_state.get("input_valid") and strat_rec else "failed",
+        status="completed" if (final_state.get("input_valid") and strat_rec and ready) else "failed",
         recommended_strategy=strat_rec.get("recommended_strategy"),
         recommended_net_return_inr=strat_rec.get("recommended_net_return_inr"),
         evidence_quality=strat_rec.get("evidence_quality"),
         farmer_confirmed=False,
+        owner_session_id=owner_session_id,
         request_payload=req,
         recommendation_payload={
             **strat_rec,
+            "readiness_status": readiness_status,
+            "disclaimer": (
+                "HARVESTIQ provides estimated agricultural market intelligence and decision support. "
+                "Prices, forecasts, logistics expenses, and storage risks may change. Recommendations "
+                "are not guaranteed financial outcomes. The farmer retains the final selling decision."
+            ),
             "mandi_summary": {
                 "local_market": mandi.get("local_market"),
                 "destination_market": mandi.get("destination_market"),
                 "price_spread_inr_per_qtl": mandi.get("price_spread_inr_per_qtl"),
                 "source": mandi.get("source"),
+                "source_id": mandi.get("source_id"),
+                "source_url": mandi.get("source_url"),
+                "freshness": mandi.get("freshness"),
+                "report_label": mandi.get("report_label"),
+                "market_date": mandi.get("market_date"),
+                "validation_summary": mandi.get("validation_summary"),
             },
             "forecast_summary": {
                 k: v
@@ -201,6 +224,7 @@ def _persist_analysis(
             "forecast_points": (final_state.get("forecast_output") or {}).get("forecast_points", []),
             "logistics_summary": final_state.get("logistics_output"),
             "storage_summary": final_state.get("storage_risk_output"),
+            "rag_citations": (final_state.get("storage_risk_output") or {}).get("rag_citations", []),
             "consistency_ok": final_state.get("consistency_ok", False),
         },
         warnings_json=dedup_warnings,
@@ -263,7 +287,12 @@ def _persist_analysis(
     return record
 
 
-def execute_analysis(req: Dict[str, Any], db_factory: Callable[[], Session] = SessionLocal, on_event: EventCallback = None) -> str:
+def execute_analysis(
+    req: Dict[str, Any],
+    db_factory: Callable[[], Session] = SessionLocal,
+    on_event: EventCallback = None,
+    owner_session_id: Optional[str] = None,
+) -> str:
     """Execute the full 6-agent LangGraph pipeline and persist results; returns analysis_uid."""
     analysis_uid = f"HIQ-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
     _emit(on_event, "started", {"analysis_uid": analysis_uid})
@@ -272,27 +301,31 @@ def execute_analysis(req: Dict[str, Any], db_factory: Callable[[], Session] = Se
     initial_state: OrchestratorState = {
         "analysis_uid": analysis_uid,
         "request": req,
-        "data_mode": get_settings().data_mode,
+        "data_mode": get_settings().clean_data_mode,
         "agent_logs": [],
         "warnings": [],
     }
     final_state = app_graph.invoke(initial_state)
 
     with db_factory() as db:
-        _persist_analysis(db, analysis_uid, req, final_state)
+        _persist_analysis(db, analysis_uid, req, final_state, owner_session_id=owner_session_id)
 
     _emit(on_event, "completed", {"analysis_uid": analysis_uid, "status": "completed" if final_state.get("input_valid") else "failed"})
     return analysis_uid
 
 
-def stream_analysis_events(req: Dict[str, Any], db_factory: Callable[[], Session] = SessionLocal) -> Generator[Dict[str, Any], None, None]:
+def stream_analysis_events(
+    req: Dict[str, Any],
+    db_factory: Callable[[], Session] = SessionLocal,
+    owner_session_id: Optional[str] = None,
+) -> Generator[Dict[str, Any], None, None]:
     """Run the real LangGraph pipeline on a worker thread and yield live execution events."""
     q: queue.Queue = queue.Queue()
     sentinel = object()
 
     def worker():
         try:
-            execute_analysis(req, db_factory=db_factory, on_event=q.put)
+            execute_analysis(req, db_factory=db_factory, on_event=q.put, owner_session_id=owner_session_id)
         except Exception as exc:
             q.put({"event": "error", "data": {"message": str(exc)}, "timestamp": datetime.now(timezone.utc).isoformat()})
         finally:

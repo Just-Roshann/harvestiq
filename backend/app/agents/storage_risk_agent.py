@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import Mandi
 from app.providers.storage_provider import DBStorageReferenceProvider
 from app.providers.weather_provider import OpenMeteoWeatherProvider
+from app.rag.retriever import retrieve_storage_guidance
 
 
 def run_storage_risk_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]:
@@ -32,7 +33,12 @@ def run_storage_risk_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]
         location_label=local_mandi.name if local_mandi else req["origin_location"],
     )
 
-    tools_used = ["StorageReferenceTable", "WeatherContextProvider"]
+    # Genuine RAG retrieval of authoritative FAO/ICAR/WDRA/NHB/DMI storage guidance
+    rag_query = f"{ref['crop_name']} {storage_type} storage temperature humidity moisture spoilage risk"
+    rag_result = retrieve_storage_guidance(db, query=rag_query, crop_code=crop_code, top_k=2, min_score=0.06)
+    rag_citations = rag_result.get("results") or []
+
+    tools_used = ["StorageReferenceTable", "WeatherContextProvider", "DomainRAGRetriever"]
     warnings = []
 
     cost_per_q_month = (
@@ -97,13 +103,17 @@ def run_storage_risk_agent(state: Dict[str, Any], db: Session) -> Dict[str, Any]
         "weather_source": weather["source"],
         "reference_note": ref["reference_note"],
         "source": ref["source"],
+        "rag_citations": rag_citations,
+        "rag_citations_count": len(rag_citations),
+        "rag_message": rag_result.get("message", ""),
     }
 
     duration_ms = max(1, int((time.perf_counter() - t0) * 1000))
     summary = (
         f"{ref['crop_name']} ({storage_type}, {storage_days}d): est. loss {est_loss_pct:.2f}% "
         f"(effective qty {eff_qty:,.2f} qtl), storage cost INR {est_storage_cost:,.0f}, "
-        f"risk {risk_level.upper()}. Ambient: {temp_c:.1f}°C, {hum_pct:.0f}% RH."
+        f"risk {risk_level.upper()}. Ambient: {temp_c:.1f}°C, {hum_pct:.0f}% RH. "
+        f"Cited {len(rag_citations)} authoritative RAG source(s)."
     )
 
     return {

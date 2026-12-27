@@ -783,7 +783,45 @@ function AdvisorInner() {
             </div>
           )}
 
-          {/* Transparency Warnings */}
+          {/* RAG Authoritative Storage Guidance Citations */}
+          {rec.rag_citations?.length > 0 && (
+            <div className="rounded-[22px] glass-v-dashboard p-6 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="type-eyebrow text-sage-olive">
+                  RAG Knowledge Citations · Authoritative Post-Harvest References
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sage/20 text-forest">
+                  {rec.rag_citations.length} cited
+                </span>
+              </div>
+              <div className="grid md:grid-cols-2 gap-4">
+                {rec.rag_citations.map((cit: any, idx: number) => (
+                  <div key={idx} className="rounded-xl bg-white/65 border border-forest/10 p-4 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-bold text-forest">{cit.document_name}</div>
+                      <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-gold/25 text-forest shrink-0">
+                        score {(cit.similarity_score * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-sage-dark">{cit.issuing_org} · {cit.page_ref}</div>
+                    <p className="text-xs text-forest/75 leading-relaxed">{cit.passage}</p>
+                    {cit.source_url && (
+                      <a
+                        href={cit.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-[11px] font-semibold text-forest underline decoration-gold underline-offset-2 hover:text-sage-olive"
+                      >
+                        View official source →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Transparency Warnings & Human-in-the-Loop Disclaimer */}
           {result.warnings_json?.length > 0 && (
             <div className="rounded-2xl bg-gold/15 border border-gold/45 p-5">
               <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase text-forest mb-2">
@@ -794,6 +832,11 @@ function AdvisorInner() {
                   <li key={i}>{w}</li>
                 ))}
               </ul>
+              {rec.disclaimer && (
+                <p className="mt-3 pt-3 border-t border-gold/35 text-[11.5px] font-medium text-forest/85">
+                  {rec.disclaimer}
+                </p>
+              )}
             </div>
           )}
         </div>
