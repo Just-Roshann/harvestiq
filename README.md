@@ -17,11 +17,13 @@
 </p>
 
 <p align="center">
-  <img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-14231E?style=flat-square&logo=nextdotjs" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-14231E?style=flat-square&logo=typescript" />
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Python%203.12+-628532?style=flat-square&logo=fastapi" />
-  <img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-6%20AI%20Agents-D2B77C?style=flat-square" />
-  <img alt="Vercel" src="https://img.shields.io/badge/Deployed-Vercel-14231E?style=flat-square&logo=vercel" />
+  <code>Next.js 15</code> &nbsp;·&nbsp;
+  <code>TypeScript</code> &nbsp;·&nbsp;
+  <code>FastAPI</code> &nbsp;·&nbsp;
+  <code>Python 3.12+</code> &nbsp;·&nbsp;
+  <code>LangGraph (6 AI Agents)</code> &nbsp;·&nbsp;
+  <code>Three.js GLSL</code> &nbsp;·&nbsp;
+  <code>Vercel Services</code>
 </p>
 
 ---
