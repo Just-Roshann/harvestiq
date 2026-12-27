@@ -13,4 +13,5 @@ debug.log
 !.env.example
 scripts
 docs
-*.md
+/*.md
+!backend/knowledge_corpus/*.md

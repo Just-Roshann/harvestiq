@@ -164,7 +164,7 @@ export default function SettingsPage() {
             </div>
             <ol className="text-xs text-ivory/80 space-y-1 list-decimal pl-5">
               {(aiStatus?.setup_instructions || []).map((line) => (
-                <li key={line}>{line}</li>
+                <li key={line}>{line.replace(/^\d+\.\s*/, "")}</li>
               ))}
             </ol>
           </div>
