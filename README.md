@@ -22,6 +22,8 @@
   <code>FastAPI</code> &nbsp;·&nbsp;
   <code>Python 3.12+</code> &nbsp;·&nbsp;
   <code>LangGraph (6 AI Agents)</code> &nbsp;·&nbsp;
+  <code>TF-IDF RAG</code> &nbsp;·&nbsp;
+  <code>Alembic + PostgreSQL Ready</code> &nbsp;·&nbsp;
   <code>Three.js GLSL</code> &nbsp;·&nbsp;
   <code>Vercel Services</code>
 </p>
@@ -67,10 +69,10 @@ In the platform's verified 100-quintal **Wheat (Indore → Azadpur)** demo analy
 
 | # | Agent | Role | Responsibilities & Tools |
 |---|---|---|---|
-| **01** | **Mandi Price Intelligence Agent** | Market Data Specialist | Retrieves & compares min/modal/max prices across 18 APMC mandis, detects spreads, checks freshness, flags missing data. Tools: `data.gov.in` adapter, `CommodityPriceDB`, Demo Provider. |
-| **02** | **Price Forecasting Agent** | Time-Series Specialist | Projects horizon price bands using damped harmonic-trend Ridge regression benchmarked against a Naive Last-Value baseline via walk-forward validation (`MAE`, `RMSE`, `MAPE`), with EWMA fallback. |
+| **01** | **Mandi Price Intelligence Agent** | Market Data Specialist | Retrieves & compares min/modal/max prices across 18 APMC mandis via central `ProviderRegistry` (strict `LIVE`/`DEMO` isolation), detects spreads, checks freshness, flags missing data. Tools: `data.gov.in` adapter, `CEDA` adapter, `CommodityPriceDB`, Demo Provider. |
+| **02** | **Price Forecasting Agent** | Time-Series Specialist | Forecasting v2.0: projects horizon price bands via central `ProviderRegistry` using strict chronological holdout (`MAE`, `RMSE`, `MAPE`, `WAPE`) benchmarked against Naive Last-Value & 7-day Seasonal Naive baselines, recording full source/history lineage. |
 | **03** | **Logistics Cost Agent** | Transport Economics | Computes distance, vehicle capacity tiers, trip count, freight, tolls, and unloading charges. Tools: OpenStreetMap OSRM + `Haversine × 1.28` road-factor fallback, custom quotes. |
-| **04** | **Storage Risk Agent** | Post-Harvest Specialist | Evaluates pro-rated storage costs, shelf-life limits, deterioration loss rates, and ambient climate exposure. Tools: WDRA-benchmarked storage tables, Open-Meteo API + seasonal norm fallback. |
+| **04** | **Storage Risk Agent** | Post-Harvest Specialist | Evaluates pro-rated storage costs, shelf-life limits, deterioration loss rates, ambient climate exposure, and attaches grounded **RAG citations** from 5 official post-harvest sources (WDRA/FAO, ICAR, DMI, NHB). Tools: WDRA-benchmarked tables, Open-Meteo API, TF-IDF cosine retriever. |
 | **05** | **Profitability Analysis Agent** | Financial Modelling | Executes exact Python `Decimal` math for all three strategies (zero spoilage double-counting, zero LLM arithmetic), downside/base/upside scenarios, and consistency auditing. |
 | **06** | **Selling Strategy Agent** | Decision Synthesis | Ranks alternatives by net return, risk tolerance, and evidence quality; generates explainable English/Hindi rationale & checklist requiring farmer confirmation. Tools: `google-genai` SDK + deterministic fallback. |
 
@@ -140,8 +142,9 @@ flowchart TD
 
 - **Frontend:** Next.js 15, React 19, TypeScript, Tailwind CSS, Framer Motion, GSAP ScrollTrigger, Lenis, Three.js (custom GLSL shaders), Recharts, Lucide Icons, self-hosted variable fonts (`Manrope`, `Fraunces`, `JetBrains Mono`), Vitest.
 - **Backend:** Python 3.12/3.13, FastAPI, Pydantic v2, SQLAlchemy 2.0, LangGraph, `google-genai` (official Google Gemini SDK), scikit-learn, NumPy, ReportLab (PDF), Pillow, HTTPX, Pytest.
-- **Database:** SQLite (15 normalized tables, WAL mode, foreign keys) with PostgreSQL support via `DATABASE_URL`.
-- **Deployment:** Vercel Services (`vercel.json`) serving `frontend/` + `backend/vercel_entry.py` under one HTTPS domain.
+- **Database:** SQLAlchemy 2.0 + Alembic migrations (`0001_initial_schema.py`), SQLite (local/WAL mode) with managed PostgreSQL serverless `NullPool` support via `DATABASE_URL`.
+- **Security & RAG:** HMAC-SHA256 signed `HttpOnly`/`Secure`/`SameSite=Lax` `hiq_session` cookies, ownership-checked confirmation/deletion, `X-Admin-Token`-locked admin endpoints, CSRF origin validation, rate limiting, audit logs, and an L2-normalized TF-IDF cosine vector retriever indexing 5 curated post-harvest manuals (`backend/knowledge_corpus/`).
+- **Deployment:** Vercel Services (`vercel.json`) serving `frontend/` + `backend/vercel_entry.py` under one HTTPS domain (latest verified deployment: `DEaEnppZFoFF2cxYtTtEvtPraqwa`).
 
 ---
 
@@ -223,13 +226,13 @@ npm run dev
 
 ### Running Tests
 ```powershell
-# Backend (12/12 tests)
+# Backend (27/27 tests — unit, lineage, RAG, security & 10 realistic scenarios)
 npm run test:backend
 
 # Frontend (4/4 tests)
 npm run test:frontend
 
-# Production build
+# Production build (13/13 static routes)
 npm run build
 ```
 
@@ -248,6 +251,13 @@ GEMINI_MODEL=gemini-2.5-flash
 DATA_GOV_IN_API_KEY=
 DATA_GOV_IN_RESOURCE_ID=9ef84268-d588-465a-a308-a864a43d0070
 
+# Optional: CEDA Agri Market Data API (Ashoka University — non-commercial attribution required)
+CEDA_API_KEY=
+
+# Security (backend only — never expose to frontend)
+SESSION_SECRET=
+ADMIN_API_KEY=
+
 # Operating mode: "demo" (offline-first) or "live"
 DATA_MODE=demo
 
@@ -262,7 +272,8 @@ DATABASE_URL=sqlite:///./harvestiq.db
 - **DEMO DATA MODE:** Ships with 180 days of clearly labelled simulated history across **5 commodities** (Wheat, Soybean, Mustard, Onion, Tomato) and **18 Indian APMC mandis**. Demo prices are never presented as live auction rates.
 - **External Providers:** OpenStreetMap OSRM and Open-Meteo adapters fall back transparently to `Haversine × 1.28` road factor and seasonal norms when offline.
 - **AI & Math Separation:** Gemini is never asked to invent numbers; all currency values come strictly from the deterministic `Decimal` engine.
-- **Serverless SQLite Note:** On Vercel's default deployment without a PostgreSQL `DATABASE_URL`, `/tmp/harvestiq.db` is ephemeral per serverless instance and re-seeds automatically on cold start.
+- **Serverless SQLite Note:** On Vercel's default deployment without a managed PostgreSQL `DATABASE_URL`, `/tmp/harvestiq.db` is ephemeral per serverless instance and re-seeds automatically on cold start (so cross-instance reads of a newly seeded analysis ID can occasionally return `404` until `DATABASE_URL` is configured). Alembic migrations and `NullPool` PostgreSQL pooling are already wired.
+- **Compliance & Architecture Docs:** See `docs/COMPLIANCE_REMEDIATION_PLAN.md`, `docs/DATA_SOURCE_REGISTER.md`, `docs/ARCHITECTURE.md`, `docs/COMPLIANCE_MATRIX.md`, `docs/TEST_EXECUTION_REPORT.md`, and `tests/TEST_SCENARIOS.md`.
 - **No Profit Guarantees:** Forecast intervals reflect historical statistical uncertainty and cannot predict sudden policy interventions or extreme weather shocks.
 
 ---
