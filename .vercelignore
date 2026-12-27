@@ -1,0 +1,16 @@
+# Never upload local envs, virtualenvs, caches, or DB files to Vercel
+backend/.venv
+backend/**/__pycache__
+backend/tests
+backend/*.db
+backend/*.db-*
+frontend/node_modules
+frontend/.next
+.pytest_cache
+debug.log
+.env
+.env.*
+!.env.example
+scripts
+docs
+*.md

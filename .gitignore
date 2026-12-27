@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build outputs
+frontend/.next/
+frontend/out/
+frontend/build/
+.next/
+dist/
+
+# Environment & secrets (NEVER commit!)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+frontend/.env.local
+
+# Local databases & runtime files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+debug.log
+
+# Vercel
+.vercel/
+
+# Testing & caches
+.pytest_cache/
+.vitest/
+coverage/
+
+# OS
+.DS_Store
+Thumbs.db
+
+.vercel

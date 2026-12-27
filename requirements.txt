@@ -1,0 +1,14 @@
+# Slim production Python requirements for Vercel Python Functions
+# (Excludes unused pandas, pytest, and dev-only servers to minimize bundle size & cold starts)
+fastapi>=0.115.0
+pydantic>=2.10.0
+pydantic-settings>=2.6.0
+sqlalchemy>=2.0.36
+httpx>=0.28.0
+python-dotenv>=1.0.1
+numpy>=2.0.0
+scikit-learn>=1.5.0
+langgraph>=0.2.50
+google-genai>=1.0.0
+reportlab>=4.2.0
+pillow>=10.4.0
